@@ -64,7 +64,9 @@ public class FirebaseUtils {
         }
         ref.child(user.id).setValue(user);
     }
-
+    public static DatabaseReference getCategoriesRef() {
+        return FirebaseDatabase.getInstance(DB_URL).getReference("categories");
+    }
     // 5. Xóa User
     public static void deleteUser(String userId) {
         getUsersRef().child(userId).removeValue();

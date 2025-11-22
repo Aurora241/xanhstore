@@ -84,7 +84,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:hint="Tên đăng nhập (Ví dụ: nv1)"
+                    android:hint="Tên đăng nhập"
                     app:startIconDrawable="@android:drawable/ic_menu_info_details"
                     app:startIconTint="?attr/colorPrimary"
                     app:boxStrokeColor="?attr/colorPrimary">

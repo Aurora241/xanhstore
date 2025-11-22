@@ -137,37 +137,120 @@ public class SettingsActivity extends AppCompatActivity {
     // --- HÀM NHẬP/XUẤT ---
 
     private void importFromCSV(Uri uri) {
-        Toast.makeText(this, "Đang đọc CSV...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Đang chuẩn bị dữ liệu...", Toast.LENGTH_SHORT).show();
+
+        // BƯỚC 1: Tải danh sách Sản phẩm hiện có
+        FirebaseUtils.getProductsRef().addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot productSnapshot) {
+                java.util.HashMap<String, String> existingProductsMap = new java.util.HashMap<>();
+                for (DataSnapshot data : productSnapshot.getChildren()) {
+                    Product p = data.getValue(Product.class);
+                    if (p != null && p.name != null) {
+                        existingProductsMap.put(p.name.trim().toLowerCase(), data.getKey());
+                    }
+                }
+
+                // BƯỚC 2: Tải danh sách Danh mục hiện có (ĐỂ KIỂM TRA)
+                FirebaseUtils.getCategoriesRef().addListenerForSingleValueEvent(new ValueEventListener() {
+                    @Override
+                    public void onDataChange(@NonNull DataSnapshot categorySnapshot) {
+                        // Dùng HashSet để lưu tên các danh mục đã có (viết thường để so sánh)
+                        java.util.HashSet<String> existingCategoriesSet = new java.util.HashSet<>();
+
+                        // Import class Category nếu chưa có: com.example.quanlykhoraucu.data.Category
+                        for (DataSnapshot data : categorySnapshot.getChildren()) {
+                            com.example.quanlykhoraucu.data.Category cat = data.getValue(com.example.quanlykhoraucu.data.Category.class);
+                            if (cat != null && cat.name != null) {
+                                existingCategoriesSet.add(cat.name.trim().toLowerCase());
+                            }
+                        }
+
+                        // BƯỚC 3: Bắt đầu xử lý file với cả 2 dữ liệu tham chiếu
+                        processCSVFile(uri, existingProductsMap, existingCategoriesSet);
+                    }
+
+                    @Override
+                    public void onCancelled(@NonNull DatabaseError error) { }
+                });
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                Toast.makeText(SettingsActivity.this, "Lỗi tải dữ liệu: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    // --- CẬP NHẬT HÀM NÀY (Thêm tham số categorySet) ---
+    private void processCSVFile(Uri uri, java.util.HashMap<String, String> mapNameId, java.util.HashSet<String> categorySet) {
         Executors.newSingleThreadExecutor().execute(() -> {
-            int count = 0;
+            int countUpdate = 0;
+            int countNew = 0;
+            int countNewCat = 0;
+
             try {
                 InputStream inputStream = getContentResolver().openInputStream(uri);
                 BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream));
                 String line;
-                reader.readLine();
+                reader.readLine(); // Bỏ header
+
                 while ((line = reader.readLine()) != null) {
                     try {
                         String[] tokens = line.split(",");
                         if (tokens.length >= 7) {
-                            String id = cleanString(tokens[0]);
                             String name = cleanString(tokens[1]);
-                            String category = cleanString(tokens[2]);
+                            String categoryName = cleanString(tokens[2]); // Lấy tên danh mục
                             double cost = Double.parseDouble(cleanString(tokens[3]));
                             double price = Double.parseDouble(cleanString(tokens[4]));
                             int qty = Integer.parseInt(cleanString(tokens[5]));
                             String unit = cleanString(tokens[6]);
-                            Product p = new Product(id, name, category, unit, price, cost, qty);
-                            if (id.isEmpty() || id.equals("null")) FirebaseUtils.saveProduct(p);
-                            else FirebaseUtils.getProductsRef().child(id).setValue(p);
-                            count++;
+
+                            // --- LOGIC MỚI: TỰ ĐỘNG TẠO DANH MỤC ---
+                            String catCheck = categoryName.trim().toLowerCase();
+                            if (!categorySet.contains(catCheck) && !categoryName.isEmpty()) {
+                                // Chưa có danh mục này -> Tạo mới lên Firebase
+                                com.google.firebase.database.DatabaseReference catRef = FirebaseUtils.getCategoriesRef();
+                                String catKey = catRef.push().getKey();
+
+                                // Tạo object Category và đẩy lên
+                                com.example.quanlykhoraucu.data.Category newCat = new com.example.quanlykhoraucu.data.Category(catKey, categoryName, "DEFAULT", "ic_vegetables");
+                                catRef.child(catKey).setValue(newCat);
+
+                                // Thêm vào Set để các dòng sau không tạo lại nữa
+                                categorySet.add(catCheck);
+                                countNewCat++;
+                            }
+                            // -----------------------------------------
+
+                            Product p = new Product(null, name, categoryName, unit, price, cost, qty);
+
+                            // Kiểm tra trùng tên sản phẩm
+                            String keyCheck = name.trim().toLowerCase();
+                            if (mapNameId.containsKey(keyCheck)) {
+                                String existingId = mapNameId.get(keyCheck);
+                                p.id = existingId;
+                                FirebaseUtils.saveProduct(p);
+                                countUpdate++;
+                            } else {
+                                FirebaseUtils.saveProduct(p);
+                                countNew++;
+                            }
                         }
                     } catch (Exception e) { e.printStackTrace(); }
                 }
                 reader.close();
-                int finalCount = count;
-                runOnUiThread(() -> Toast.makeText(this, "Đã nhập " + finalCount + " món từ CSV!", Toast.LENGTH_LONG).show());
+
+                int finalUpdate = countUpdate;
+                int finalNew = countNew;
+                int finalCat = countNewCat;
+
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Xong! SP Mới: " + finalNew + ", Cập nhật: " + finalUpdate + "\nĐã tạo thêm " + finalCat + " danh mục mới.",
+                        Toast.LENGTH_LONG).show());
+
             } catch (IOException e) {
-                runOnUiThread(() -> Toast.makeText(this, "Lỗi đọc file CSV", Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> Toast.makeText(this, "Lỗi đọc file", Toast.LENGTH_SHORT).show());
             }
         });
     }

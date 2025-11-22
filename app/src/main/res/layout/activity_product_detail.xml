@@ -28,7 +28,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Chi Tiết Sản Phẩm"
-                android:textColor="#1A237E"
+                android:textColor="?attr/colorPrimary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -62,7 +62,7 @@
                     style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Tên sản phẩm (Ví dụ: Cà chua)">
+                    android:hint="Tên sản phẩm">
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_product_name"
                         android:layout_width="match_parent"
